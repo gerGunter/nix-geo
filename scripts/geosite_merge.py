@@ -127,19 +127,23 @@ def rename_site(entry: bytes, new_code: str) -> bytes:
 
 def combine(roscom_data: bytes, v2fly_data: bytes) -> tuple[bytes, dict]:
     original = read_sites(roscom_data)
-    ads = read_sites(v2fly_data)
+    upstream = read_sites(v2fly_data)
     for required in ("private", "category-ru", "whitelist", "category-ads"):
         if required not in original:
             raise ValueError(f"RoscomVPN is missing required category: {required}")
-    mapping = {"category-ads": "NIX-ADS", "category-ads-all": "NIX-ADS-ALL"}
+    mapping = {
+        "category-ads": "NIX-ADS",
+        "category-ads-all": "NIX-ADS-ALL",
+        "category-gov-ru": "CATEGORY-GOV-RU",
+    }
     output = bytearray(roscom_data)
     added = {}
     for source, target in mapping.items():
-        if source not in ads:
+        if source not in upstream:
             raise ValueError(f"V2Fly is missing required category: {source}")
         if target.casefold() in original:
             raise ValueError(f"RoscomVPN already has category: {target}")
-        source_entry, count = ads[source]
+        source_entry, count = upstream[source]
         output.extend(encode_bytes_field(1, rename_site(source_entry, target)))
         added[target.lower()] = {"source_category": source, "domain_rules": count}
     combined = bytes(output)

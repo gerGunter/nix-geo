@@ -21,7 +21,11 @@ def site(code, domains=("example.com",)):
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.roscom = b"".join(site(s) for s in ["private", "category-ru", "whitelist", "category-ads", "apple", "riot"])
-        self.v2fly = site("category-ads", ["ads.example", "tracker.example"]) + site("category-ads-all", ["ads.example", "extra.example"])
+        self.v2fly = (
+            site("category-ads", ["ads.example", "tracker.example"])
+            + site("category-ads-all", ["ads.example", "extra.example"])
+            + site("category-gov-ru", ["gosuslugi.ru", "nalog.ru", "gov.ru"])
+        )
 
     def test_merge_keeps_all_roscom_entries(self):
         result, info = combine(self.roscom, self.v2fly)
@@ -31,9 +35,26 @@ class MergeTests(unittest.TestCase):
         for code, record in original.items():
             self.assertEqual(merged[code], record)
         self.assertEqual(info["roscom_categories"], 6)
-        self.assertEqual(info["total_categories"], 8)
+        self.assertEqual(info["total_categories"], 9)
         self.assertEqual(merged["nix-ads"][1], 2)
         self.assertEqual(merged["nix-ads-all"][1], 2)
+
+    def test_government_category_preserves_source_domains(self):
+        result, info = combine(self.roscom, self.v2fly)
+        source, count = read_sites(self.v2fly)["category-gov-ru"]
+        merged = read_sites(result)["category-gov-ru"]
+        self.assertEqual(merged, (rename_site(source, "CATEGORY-GOV-RU"), count))
+        self.assertEqual(info["added"]["category-gov-ru"], {
+            "source_category": "category-gov-ru", "domain_rules": 3,
+        })
+
+    def test_missing_government_category_fails(self):
+        with self.assertRaisesRegex(ValueError, "category-gov-ru"):
+            combine(self.roscom, site("category-ads") + site("category-ads-all"))
+
+    def test_government_category_collision_fails(self):
+        with self.assertRaisesRegex(ValueError, "already has category: CATEGORY-GOV-RU"):
+            combine(self.roscom + site("category-gov-ru"), self.v2fly)
 
     def test_missing_category_fails(self):
         with self.assertRaisesRegex(ValueError, "category-ads-all"):
